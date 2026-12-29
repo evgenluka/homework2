@@ -1,64 +1,291 @@
-// Евгенидзе Лука Важаевич ПИ1-1
-
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define MAX_RECORDS 100
+#define INPUT_LINE 256
 
 typedef struct {
     int id;
     int score;
 } Result;
 
-int main(void) {
-    Result data[MAX_RECORDS];
-    int n;
+/* ---------- Вспомогательные ---------- */
 
-    // 1. Ввод количества записей
-    printf("Введите количество записей (0..%d): ", MAX_RECORDS);
-    if (scanf("%d", &n) != 1 || n < 0 || n > MAX_RECORDS) {
-        printf("Load error\n");
-        return 1;
-    }
+static void print_record(const Result *r)
+{
+    printf("%d %d\n", r->id, r->score);
+}
 
-    // 2. Ввод самих записей
-    for (int i = 0; i < n; i++) {
-        printf("Запись %d (id score): ", i + 1);
-        if (scanf("%d %d", &data[i].id, &data[i].score) != 2) {
-            printf("Load error\n");
-            return 1;
-        }
-        // Проверка диапазонов
-        if (data[i].id < 1 || data[i].id > 9999 ||
-            data[i].score < 0 || data[i].score > 100) {
-            printf("Load error\n");
-            return 1;
-        }
-        // Проверка уникальности id
-        for (int j = 0; j < i; j++) {
-            if (data[j].id == data[i].id) {
-                printf("Load error\n");
-                return 1;
-            }
-        }
-    }
+/* ---------- Загрузка ---------- */
 
-    // 3. Пустой набор
-    if (n == 0) {
-        printf("No data\n");
+/*
+ * Возвращает 1 при успехе, 0 при ошибке.
+ * При ошибке выводит "ошибка" и заполняет массив только
+ * после полной проверки (частичные данные не используются).
+ */
+static int load_results(const char *filename, Result data[], int *size)
+{
+    FILE *f = fopen(filename, "r");
+    if (!f) {
+        printf("ошибка\n");
         return 0;
     }
 
-    // 4. записи с баллом меньше 60
-    printf("\nЗаписи с баллом меньше 60:\n");
+    Result tmp[MAX_RECORDS];
+    int count = 0;
+
+    while (1) {
+        int id, score;
+        int rc = fscanf(f, "%d %d", &id, &score);
+
+        if (rc == EOF) {
+            break; /* конец файла */
+        }
+        if (rc != 2) {
+            /* неполная пара или буквы вместо числа */
+            fclose(f);
+            printf("ошибка\n");
+            return 0;
+        }
+
+        if (count >= MAX_RECORDS) {
+            fclose(f);
+            printf("ошибка\n");
+            return 0;
+        }
+
+        if (id < 1 || id > 9999 || score < 0 || score > 100) {
+            fclose(f);
+            printf("ошибка\n");
+            return 0;
+        }
+
+        /* проверка уникальности id */
+        for (int i = 0; i < count; i++) {
+            if (tmp[i].id == id) {
+                fclose(f);
+                printf("ошибка\n");
+                return 0;
+            }
+        }
+
+        tmp[count].id = id;
+        tmp[count].score = score;
+        count++;
+    }
+
+    fclose(f);
+
+    for (int i = 0; i < count; i++) {
+        data[i] = tmp[i];
+    }
+    *size = count;
+    return 1;
+}
+
+/* ---------- Команда 1: показать все ---------- */
+
+static void show_all(const Result data[], int size)
+{
+    if (size == 0) {
+        printf("нет данных\n");
+        return;
+    }
+    for (int i = 0; i < size; i++) {
+        print_record(&data[i]);
+    }
+}
+
+/* ---------- Команда 2: статистика ---------- */
+
+static void show_statistics(const Result data[], int size)
+{
+    if (size == 0) {
+        printf("нет данных\n");
+        return;
+    }
+
+    long long sum = 0;
+    int passed = 0;
+    int min_idx = 0;
+    int max_idx = 0;
+
+    for (int i = 0; i < size; i++) {
+        sum += data[i].score;
+        if (data[i].score >= 60) {
+            passed++;
+        }
+        if (data[i].score < data[min_idx].score) {
+            min_idx = i;
+        }
+        if (data[i].score > data[max_idx].score) {
+            max_idx = i;
+        }
+    }
+
+    double avg = (double)sum / size;
+
+    printf("всего: %d\n", size);
+    printf("среднее: %.2f\n", avg);
+    printf("все кто (>=60): %d\n", passed);
+    printf("минимум: %d %d\n", data[min_idx].id, data[min_idx].score);
+    printf("максимум: %d %d\n", data[max_idx].id, data[max_idx].score);
+}
+
+/* ---------- Команда 3: поиск по id ---------- */
+
+static void find_by_id(const Result data[], int size, int id)
+{
+    for (int i = 0; i < size; i++) {
+        if (data[i].id == id) {
+            print_record(&data[i]);
+            return;
+        }
+    }
+    printf("не найдено\n");
+}
+
+/* ---------- Команда 4: — score < 60 ---------- */
+
+static void individual_variant(const Result data[], int size)
+{
+    if (size == 0) {
+        printf("нет данных\n");
+        return;
+    }
+
     int found = 0;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < size; i++) {
         if (data[i].score < 60) {
-            printf("%d %d\n", data[i].id, data[i].score);
+            print_record(&data[i]);
             found = 1;
         }
     }
+
     if (!found) {
-        printf("No records with score < 60\n");
+        printf("нет таких\n");
+    }
+}
+
+/* ---------- Команда 5: сохранение ---------- */
+
+static int save_results(const char *filename, const Result data[], int size)
+{
+    FILE *f = fopen(filename, "w");
+    if (!f) {
+        printf("ошибка сохранения\n");
+        return 0;
+    }
+
+    for (int i = 0; i < size; i++) {
+        if (fprintf(f, "%d %d\n", data[i].id, data[i].score) < 0) {
+            fclose(f);
+            printf("ошибка сохранения\n");
+            return 0;
+        }
+    }
+
+    if (fclose(f) != 0) {
+        printf("ошибка сохранения\n");
+        return 0;
+    }
+
+    printf("сохранено\n");
+    return 1;
+}
+
+/* ---------- Ввод целого числа с проверкой ---------- */
+
+/*
+ * Читает строку и пытается разобрать целое число.
+ * Возвращает 1 при успехе, 0 если ввод не является числом.
+ * Признак EOF: возвращает -1.
+ */
+static int read_int(int *value)
+{
+    char line[INPUT_LINE];
+    if (!fgets(line, sizeof(line), stdin)) {
+        return -1; /* EOF */
+    }
+
+    char *end = NULL;
+    long v = strtol(line, &end, 10);
+
+    if (end == line) {
+        return 0; /* не число */
+    }
+
+    /* допускаем только пробелы/перевод строки после числа */
+    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') {
+        end++;
+    }
+    if (*end != '\0') {
+        return 0;
+    }
+
+    *value = (int)v;
+    return 1;
+}
+
+/* ---------- main ---------- */
+
+int main(void)
+{
+    Result data[MAX_RECORDS];
+    int size = 0;
+
+    if (!load_results("results.txt", data, &size)) {
+        return 0; /* ошибка уже выведен */
+    }
+
+    while (1) {
+        printf("\nМеню:\n");
+        printf("1 - Показать все\n");
+        printf("2 - Статистика\n");
+        printf("3 - Найти по id\n");
+        printf("4 - Бал < 60\n");
+        printf("5 - Сохранить\n");
+        printf("0 - Выход\n");
+        printf("> ");
+
+        int cmd;
+        int rc = read_int(&cmd);
+
+        if (rc == -1) {
+            /* EOF — завершаем */
+            break;
+        }
+        if (rc == 0) {
+            printf("ошибка ввода\n");
+            return 0;
+        }
+
+        if (cmd == 0) {
+            break;
+        } else if (cmd == 1) {
+            show_all(data, size);
+        } else if (cmd == 2) {
+            show_statistics(data, size);
+        } else if (cmd == 3) {
+            printf("Введите id: ");
+            int id;
+            int r = read_int(&id);
+            if (r == -1) {
+                break;
+            }
+            if (r == 0) {
+                printf("ошибка ввода\n");
+                return 0;
+            }
+            find_by_id(data, size, id);
+        } else if (cmd == 4) {
+            individual_variant(data, size);
+        } else if (cmd == 5) {
+            save_results("report.txt", data, size);
+        } else {
+            printf("неизвестная команда \n");
+        }
     }
 
     return 0;
